@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KeyPool · TokenReply Key Rotator</title>
+<style>
+  :root{
+    --bg:#0b0e14; --panel:#131826; --panel2:#0f1420; --line:#232c42;
+    --text:#e7ecf5; --muted:#8b96b0; --accent:#6c8cff; --accent2:#22d3a5;
+    --warn:#f5b942; --bad:#f5615c; --ok:#2fd27c;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1200px 600px at 80% -10%,#1a2340 0%,var(--bg) 55%);color:var(--text);font:14px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  .wrap{max-width:1080px;margin:0 auto;padding:24px 16px 80px}
+  header{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+  .logo{width:38px;height:38px;border-radius:11px;background:linear-gradient(135deg,var(--accent),#9d6cff);display:flex;align-items:center;justify-content:center;font-size:20px;box-shadow:0 4px 18px rgba(108,140,255,.35)}
+  h1{font-size:19px;margin:0}
+  .sub{color:var(--muted);font-size:12px}
+  .pill{margin-left:auto;font-size:12px;padding:5px 11px;border-radius:999px;border:1px solid var(--line);background:var(--panel)}
+  .pill.on{color:var(--ok);border-color:#1f4d38}
+  .pill.off{color:var(--bad);border-color:#5b2a2a}
+  .card{background:linear-gradient(180deg,var(--panel),var(--panel2));border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:16px}
+  .card h2{margin:0 0 10px;font-size:14px;letter-spacing:.02em;color:#c6d0e4;text-transform:uppercase}
+  .endpoint{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  code.url{background:#0a0f1c;border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-size:13px;word-break:break-all;flex:1;min-width:220px;color:#9fd0ff}
+  button{background:var(--accent);border:0;color:#fff;padding:8px 14px;border-radius:8px;cursor:pointer;font-weight:600;font-size:13px}
+  button:hover{filter:brightness(1.1)}
+  button.ghost{background:transparent;border:1px solid var(--line);color:var(--muted)}
+  button.small{padding:4px 9px;font-size:12px;border-radius:6px}
+  button.danger{background:#3a1f22;color:#ff9d99;border:1px solid #5b2a2a}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:6px}
+  .stat{background:#0a0f1c;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+  .stat b{display:block;font-size:20px}
+  .stat span{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.05em}
+  textarea{width:100%;min-height:96px;background:#0a0f1c;border:1px solid var(--line);border-radius:10px;color:var(--text);padding:10px;font:13px ui-monospace,monospace;resize:vertical}
+  input,select{background:#0a0f1c;border:1px solid var(--line);border-radius:8px;color:var(--text);padding:8px 10px;font-size:13px}
+  label{display:block;color:var(--muted);font-size:12px;margin:10px 0 4px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{color:var(--muted);text-align:left;font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.05em;padding:6px 8px;border-bottom:1px solid var(--line)}
+  td{padding:8px;border-bottom:1px solid #1a2236;vertical-align:middle}
+  .badge{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:3px 9px;border-radius:999px;border:1px solid var(--line)}
+  .dot{width:7px;height:7px;border-radius:50%;display:inline-block}
+  .b-active{color:var(--ok)} .b-active .dot{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+  .b-cooldown{color:var(--warn)} .b-cooldown .dot{background:var(--warn)}
+  .b-invalid{color:var(--bad)} .b-invalid .dot{background:var(--bad)}
+  .b-disabled{color:var(--muted)} .b-disabled .dot{background:var(--muted)}
+  .muted{color:var(--muted)}
+  .mono{font-family:ui-monospace,monospace;font-size:12px}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+  .hint{font-size:12px;color:var(--muted);margin-top:8px}
+  .toast{position:fixed;bottom:18px;right:18px;background:#1a2340;border:1px solid var(--accent);padding:10px 16px;border-radius:10px;font-size:13px;opacity:0;transition:opacity .25s;max-width:340px;z-index:9}
+  .toast.show{opacity:1}
+  .warnbanner{background:#2a2113;border:1px solid #5c4a1d;color:var(--warn);border-radius:10px;padding:10px 14px;margin-bottom:16px;font-size:13px}
+  .lock{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:30px;text-align:center}
+  .actions{display:flex;gap:6px;flex-wrap:wrap}
+  .err{max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#d08b87;font-size:11px}
+  .log{font-size:12px;max-height:220px;overflow:auto}
+  .log td{padding:5px 8px}
+  .flex-between{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo">🔑</div>
+    <div>
+      <h1>KeyPool Rotator</h1>
+      <div class="sub">Unlimited TokenReply keys · one endpoint · auto-rotation per request</div>
+    </div>
+    <div id="health" class="pill">connecting…</div>
+  </header>
+
+  <div id="lock" class="lock" hidden>
+    <h2 style="margin-top:0">🔒 This rotator is protected by a master key</h2>
+    <p class="muted">Enter the master key to manage the pool.</p>
+    <input id="lockInput" type="password" placeholder="master key" style="min-width:260px">
+    <button onclick="unlock()">Unlock</button>
+  </div>
+
+  <div id="app" hidden>
+    <div id="warnNoMaster" class="warnbanner" hidden>
+      ⚠️ No master key set — anyone with this URL can use your key pool. Set one in <b>Settings</b> below.
+    </div>
+
+    <!-- endpoint -->
+    <div class="card">
+      <h2>1 · Use this endpoint in JanitorAI</h2>
+      <div class="endpoint">
+        <code class="url" id="epUrl">…</code>
+        <button class="small" onclick="copyEp()">Copy</button>
+      </div>
+      <div class="hint" id="epHint">Set it as the OpenAI-compatible <b>Proxy URL</b>. Proxy key: anything works (no master key set yet).</div>
+    </div>
+
+    <!-- stats -->
+    <div class="card">
+      <div class="grid" id="statsGrid"></div>
+    </div>
+
+    <!-- add keys -->
+    <div class="card">
+      <h2>2 · Add TokenReply API keys</h2>
+      <textarea id="keyInput" placeholder="Paste keys here — one per line (or comma-separated). Bulk paste unlimited keys.&#10;sk-xxxxxxxx&#10;sk-yyyyyyyy"></textarea>
+      <div class="row" style="margin-top:10px">
+        <input id="keyLabel" placeholder="label (optional)" style="flex:1;min-width:140px">
+        <button onclick="addKeys()">➕ Add keys</button>
+        <button class="ghost" onclick="exportKeys()">⬇ Export backup</button>
+      </div>
+      <div class="hint">On Render: keys come from the <b>KEYS</b> environment variable instead — the disk is wiped on every redeploy.</div>
+    </div>
+
+    <!-- key table -->
+    <div class="card">
+      <div class="flex-between">
+        <h2 style="margin:0">Key pool</h2>
+        <span class="muted" id="poolCount"></span>
+      </div>
+      <div style="overflow-x:auto">
+      <table id="keyTable">
+        <thead><tr>
+          <th>Key</th><th>Label</th><th>Status</th><th>Req</th><th>OK</th><th>Fail</th><th>Tokens out</th><th>Last error</th><th>Actions</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+      </div>
+    </div>
+
+    <!-- settings -->
+    <div class="card">
+      <h2>Settings</h2>
+      <div class="row">
+        <div style="flex:2;min-width:230px">
+          <label>Upstream base URL</label>
+          <input id="sUpstream" style="width:100%">
+        </div>
+        <div>
+          <label>Rotation mode</label>
+          <select id="sRotation">
+            <option value="round-robin">round-robin (next key each prompt)</option>
+            <option value="least-used">least-used</option>
+            <option value="random">random</option>
+          </select>
+        </div>
+        <div>
+          <label>Cooldown after 429 (s)</label>
+          <input id="sCooldown" type="number" min="5" max="3600" style="width:110px">
+        </div>
+        <div>
+          <label>Max key attempts / request</label>
+          <input id="sAttempts" type="number" min="1" max="50" style="width:110px">
+        </div>
+      </div>
+      <div class="row">
+        <div style="flex:1;min-width:230px">
+          <label>Master key (protects this dashboard + the /v1 endpoint)</label>
+          <input id="sMaster" placeholder="leave empty = open access" style="width:100%">
+        </div>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <button onclick="saveSettings()">💾 Save settings</button>
+        <button class="danger" onclick="resetStats()">Reset all stats</button>
+      </div>
+    </div>
+
+    <!-- activity -->
+    <div class="card">
+      <h2>Recent activity</h2>
+      <table class="log" id="logTable">
+        <thead><tr><th>Time</th><th>Model</th><th>Key</th><th>Status</th><th>Latency</th><th>Note</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+let adminKey = localStorage.getItem('kp_admin') || '';
+let state = null;
+
+const $ = id => document.getElementById(id);
+function toast(msg, bad){
+  const t = $('toast'); t.textContent = msg;
+  t.style.borderColor = bad ? 'var(--bad)' : 'var(--accent)';
+  t.classList.add('show'); setTimeout(()=>t.classList.remove('show'), 2600);
+}
+async function api(path, opts={}){
+  opts.headers = Object.assign({'x-admin-key': adminKey}, opts.headers||{});
+  if (opts.body && !opts.headers['content-type']) opts.headers['content-type'] = 'application/json';
+  const r = await fetch(path, opts);
+  if (r.status === 401) { showLock(); throw new Error('unauthorized'); }
+  return r.json();
+}
+function showLock(){ $('lock').hidden=false; $('app').hidden=true; }
+function unlock(){
+  adminKey = $('lockInput').value.trim();
+  localStorage.setItem('kp_admin', adminKey);
+  refresh();
+}
+function fmt(n){ return (n||0).toLocaleString('en'); }
+function ago(ts){ if(!ts) return '—'; const s=Math.floor((Date.now()-ts)/1000);
+  if(s<60) return s+'s ago'; if(s<3600) return Math.floor(s/60)+'m ago'; return Math.floor(s/3600)+'h ago'; }
+
+async function refresh(){
+  try{
+    state = await api('/api/state');
+    $('lock').hidden = true; $('app').hidden = false;
+    render();
+    $('health').className='pill on'; $('health').textContent='● online';
+  }catch(e){
+    if ($('lock').hidden){ $('health').className='pill off'; $('health').textContent='● offline'; }
+  }
+}
+
+function render(){
+  const s = state.settings, c = state.counts, st = state.stats;
+  $('epUrl').textContent = location.origin + '/v1';
+  $('epHint').innerHTML = s.masterSet
+    ? 'Set as the OpenAI-compatible <b>Proxy URL</b> in JanitorAI. Proxy key = your <b>master key</b> (see Settings).'
+    : 'Set it as the OpenAI-compatible <b>Proxy URL</b> in JanitorAI. Proxy key: anything works (no master key set yet).';
+  $('warnNoMaster').hidden = s.masterSet;
+
+  const rate = st.totalRequests ? Math.round(100*st.totalSuccess/st.totalRequests)+'%' : '—';
+  $('statsGrid').innerHTML = [
+    [c.active, 'active keys'], [c.cooldown, 'cooling down'], [c.invalid, 'invalid'], [c.disabled, 'disabled'],
+    [fmt(st.totalRequests), 'requests'], [rate, 'success rate'], [fmt(st.totalTokens), 'tokens used'], [c.total, 'keys total'],
+  ].map(([b,l])=>`<div class="stat"><b>${b}</b><span>${l}</span></div>`).join('');
+
+  $('poolCount').textContent = c.total + ' keys · rotation: ' + s.rotation;
+  const tb = document.querySelector('#keyTable tbody');
+  tb.innerHTML = state.keys.map(k=>{
+    const badge = `<span class="badge b-${k.status}"><span class="dot"></span>${k.status}${k.status==='cooldown' ? ' '+k.cooldownRemaining+'s':''}</span>`;
+    const acts = `
+      <button class="small ghost" onclick="testKey('${k.id}')">Test</button>
+      <button class="small ghost" onclick="resetKey('${k.id}')">Reset</button>
+      <button class="small ghost" onclick="toggleKey('${k.id}', ${k.status!=='disabled'})">${k.status==='disabled'?'Enable':'Disable'}</button>
+      <button class="small danger" onclick="delKey('${k.id}')">✕</button>`;
+    return `<tr>
+      <td class="mono">${k.masked}</td>
+      <td>${k.label||'<span class=muted>—</span>'}</td>
+      <td>${badge}</td>
+      <td>${fmt(k.stats.requests)}</td>
+      <td>${fmt(k.stats.success)}</td>
+      <td>${fmt(k.stats.failures)}</td>
+      <td>${fmt(k.stats.completionTokens)}</td>
+      <td class="err" title="${(k.stats.lastError||'').replace(/"/g,'&quot;')}">${k.stats.lastError||''}</td>
+      <td><div class="actions">${acts}</div></td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="9" class="muted" style="text-align:center;padding:22px">No keys yet — add them via the KEYS variable on Render, or paste above when running locally.</td></tr>';
+
+  // settings (only fill once, avoid clobbering edits)
+  if (!render._filled){
+    $('sUpstream').value = s.upstreamBase;
+    $('sRotation').value = s.rotation;
+    $('sCooldown').value = s.cooldownSeconds;
+    $('sAttempts').value = s.maxAttempts;
+    $('sMaster').value = s.masterKey;
+    render._filled = true;
+  }
+
+  const lb = document.querySelector('#logTable tbody');
+  lb.innerHTML = st.recent.map(e=>`<tr>
+    <td class="muted">${ago(e.ts)}</td><td>${e.model||'—'}</td><td class="mono">${e.key||''}</td>
+    <td style="color:${e.status<300?'var(--ok)':e.status===429?'var(--warn)':'var(--bad)'}">${e.status}</td>
+    <td>${e.ms??''}ms</td><td class="muted">${e.note||''}</td>
+  </tr>`).join('') || '<tr><td colspan="6" class="muted">No traffic yet.</td></tr>';
+}
+
+async function addKeys(){
+  const text = $('keyInput').value.trim();
+  if(!text) return toast('Paste some keys first', true);
+  const r = await api('/api/keys', {method:'POST', body: JSON.stringify({text, label: $('keyLabel').value.trim()})});
+  toast(`Added ${r.added} key(s)${r.dupes?`, skipped ${r.dupes} duplicate(s)`:''} · pool: ${r.total}`);
+  $('keyInput').value=''; render._filled=true; refresh();
+}
+async function testKey(id){ const r = await api('/api/keys/'+id+'/test',{method:'POST', body:'{}'});
+  toast(r.ok ? '✅ Key works (200)' : '❌ Key failed (HTTP '+r.status+(r.error?': '+r.error:'')+')', !r.ok); refresh(); }
+async function resetKey(id){ await api('/api/keys/'+id+'/reset',{method:'POST', body:'{}'}); toast('Key status reset'); refresh(); }
+async function toggleKey(id, disable){ await api('/api/keys/'+id,{method:'PATCH', body: JSON.stringify({disabled:!!disable})}); refresh(); }
+async function delKey(id){ if(!confirm('Delete this key from the pool?')) return;
+  await api('/api/keys/'+id,{method:'DELETE'}); toast('Key deleted'); refresh(); }
+async function saveSettings(){
+  await api('/api/settings', {method:'POST', body: JSON.stringify({
+    upstreamBase: $('sUpstream').value.trim(),
+    rotation: $('sRotation').value,
+    cooldownSeconds: parseInt($('sCooldown').value,10),
+    maxAttempts: parseInt($('sAttempts').value,10),
+    masterKey: $('sMaster').value.trim(),
+  })});
+  toast('Settings saved'); refresh();
+}
+async function resetStats(){ if(!confirm('Reset all request/token stats? Keys stay.')) return;
+  await api('/api/stats/reset',{method:'POST', body:'{}'}); toast('Stats reset'); refresh(); }
+function copyEp(){ navigator.clipboard.writeText($('epUrl').textContent).then(()=>toast('Endpoint copied')); }
+async function exportKeys(){ const r = await api('/api/export');
+  const blob = new Blob([r.keys.join('\n')], {type:'text/plain'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'keypool-backup.txt'; a.click(); }
+
+refresh();
+setInterval(refresh, 5000);
+</script>
+</body>
+</html>
